@@ -15,8 +15,9 @@ export const keys = new Set();
 export const keysJust = new Set();
 
 /** 포인터 상태 (마우스/터치 공용). sx/sy는 이번 프레스의 시작 좌표 —
- *  빠른 플릭에서도 정확하도록 pointerdown 이벤트 시점에 캡처된다. */
-export const ptr = { x: 0, y: 0, sx: 0, sy: 0, down: false, justDown: false };
+ *  빠른 플릭에서도 정확하도록 pointerdown 이벤트 시점에 캡처된다.
+ *  _m: 이번 프레스가 마우스인가 (마우스와 터치는 조작 모델이 다르다) */
+export const ptr = { x: 0, y: 0, sx: 0, sy: 0, down: false, justDown: false, _m: false };
 
 /** 추적 중인 포인터 id (-1 = 없음) */
 let activeId = -1;
@@ -52,6 +53,7 @@ canvas.addEventListener('pointerdown', e => {
     ptr.sy = e.clientY;
     ptr.down = true;
     ptr.justDown = true;
+    ptr._m = e.pointerType === 'mouse';
     canvas.setPointerCapture(e.pointerId); // 캔버스 밖으로 드래그해도 추적 유지
   }
   unlock();

@@ -120,8 +120,9 @@ tools/
 `.github/workflows/ci.yml` — push(main)/PR마다 `lint → typecheck → build(13KB 가드) →
 smoke → playtest` 실행, `dist/game.zip`과 플레이테스트 스크린샷을 아티팩트로 업로드.
 main이 CI를 통과하면 `deploy` job이 **그 game.zip을 그대로 풀어** GitHub Pages에
-배포한다 — 배포본이 곧 제출본: https://taehun.github.io/afterglow-js13k/
-(라이브 최종 확인 용도). Playwright 브라우저는 CDN 다운로드와 OS 의존성(apt)을
+배포한다: https://taehun.github.io/afterglow-js13k/ — 투표 종료(10/4) 후엔 post-jam
+빌드(여전히 ≤13KB 유지)다. 심사받은 제출본은 태그 `js13k-2026-submission`으로 보존.
+Playwright 브라우저는 CDN 다운로드와 OS 의존성(apt)을
 분리해 설치하고, 캐시 히트 시 apt를 건너뛴다(미러가 느린 날 타임아웃 방지 —
 각 스텝에 timeout-minutes 있음).
 

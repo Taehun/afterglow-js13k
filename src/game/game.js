@@ -90,6 +90,14 @@ const dnum = (x, y, v) => {
   if (dnums.length > 40) dnums.shift();
 };
 
+/** 주변 그림자를 밀쳐낸다 (피격·레벨업) @param {number} r 반경 @param {number} f 세기 */
+const shove = (r, f) => {
+  for (const o of mobs) {
+    const d2 = Math.hypot(o.x - P.x, o.y - P.y) || 1;
+    if (d2 < r) { o.kx += ((o.x - P.x) / d2) * f; o.ky += ((o.y - P.y) / d2) * f; }
+  }
+};
+
 const cellKey = (/** @type {number} */ x, /** @type {number} */ y) => `${Math.floor(x / 96)},${Math.floor(y / 96)}`;
 const heal = (/** @type {number} */ x, /** @type {number} */ y) => {
   if (insideIsle(x, y)) healed.add(cellKey(x, y));
@@ -98,7 +106,9 @@ const heal = (/** @type {number} */ x, /** @type {number} */ y) => {
 /** @param {import('./mobs.js').Mob} m */
 const onKill = m => {
   kills++;
-  freeze = Math.min(0.08, freeze + (m.type >= BRUTE ? 0.05 : 0.028));
+  // 히트스톱은 큰 놈만 — 잔챙이마다 멈추면 후반(연쇄 처치·광선 관통)에 초당 2회 이상
+  // 정지가 쌓여 "끊긴다"는 평을 받았다 (실측: 120~150초 구간 프레임의 11%가 정지)
+  if (m.type >= BRUTE) freeze = 0.05;
   shake = Math.min(0.4, shake + (m.type >= BRUTE ? 0.22 : 0.08));
   drop(m.x, m.y, m.type >= BRUTE ? 5 : 1, false);
   heal(m.x, m.y);
@@ -188,7 +198,11 @@ const moveInput = () => {
     }
   }
   if (!dx && !dy && ptr.down && !uiPress) {
-    const jx = ptr.x - ptr.sx, jy = ptr.y - ptr.sy;
+    // 마우스: 유니콘 → 커서 방향으로 달린다 (데스크톱 심사평 — 플로팅 패드는 카메라가
+    // 가장자리에서 멈추면 방향 감각이 어긋났다). 터치: 누른 지점 기준 플로팅 패드
+    // (손가락이 유니콘을 가리지 않게).
+    const jx = ptr.x - (ptr._m ? cam.ox + (VW / 2 - camX + P.x) * cam.s : ptr.sx);
+    const jy = ptr.y - (ptr._m ? cam.oy + (VH / 2 - camY + P.y - 20) * cam.s : ptr.sy);
     const d = Math.hypot(jx, jy);
     if (d > 10) { dx = jx / Math.max(d, 46); dy = jy / Math.max(d, 46); }
   }
@@ -247,6 +261,10 @@ export const update = dt => {
       state = 'play';
       rescueChord();
       ring(P.x, P.y - 20);
+      // 고른 힘을 다시 읽어 주고, 무리를 밀쳐내 새 힘을 눈으로 확인할 틈을 준다
+      // (심사평: 레벨업 직후 무엇이 바뀌었는지 볼 시간이 없었다)
+      toast(`${offers[sel].name} — ${offers[sel].desc}`);
+      shove(300, 900);
     }
     return;
   }
@@ -284,7 +302,9 @@ export const update = dt => {
   updateMobs(dt, t);
 
   // 잔광 + 헤일로 데미지 틱 (잔광은 질주 중 2배)
-  haloA += dt * (2.1 + stats._halo * 0.15);
+  // 자동 무기(헤일로·별 화살·광선)도 잔광처럼 달릴 때만 충전된다 — 구석에 서서
+  // 버티면 게임이 혼자 굴러간다는 평 → "정지 = 화력 0"을 모든 무기로 확장
+  if (P.moving) haloA += dt * (2.1 + stats._halo * 0.15);
   trailTickT -= dt;
   if (trailTickT <= 0) {
     trailTickT = 0.14;
@@ -298,14 +318,14 @@ export const update = dt => {
         continue;
       }
       // 헤일로 별 접촉
-      for (let i = 0; i < stats._halo; i++) {
+      for (let i = 0; P.moving && i < stats._halo; i++) {
         const a = haloA + (i * Math.PI * 2) / stats._halo;
         const hx = P.x + Math.cos(a) * 76;
         const hy = P.y - 16 + Math.sin(a) * 62;
         if (Math.hypot(m.x - hx, m.y - hy) < 26 + m.r * 0.4) {
           m._k = 0.24;
-          dnum(m.x, m.y - m.r, 9);
-          if (hurt(m, 9, Math.cos(a) * 120, Math.sin(a) * 120, elapsed)) onKill(m);
+          dnum(m.x, m.y - m.r, stats._sdmg * 1.5);
+          if (hurt(m, stats._sdmg * 1.5, Math.cos(a) * 120, Math.sin(a) * 120, elapsed)) onKill(m);
           break;
         }
       }
@@ -314,7 +334,7 @@ export const update = dt => {
 
   // 프리즘 광선 — 가장 가까운 적 방향으로 관통 사격
   if (stats._beam > 0) {
-    beamT -= dt;
+    if (P.moving) beamT -= dt;
     if (beamT <= 0 && mobs.length) {
       beamT = 3.4;
       // 시너지: 프리즘 합창 — 헤일로 별 2개당 갈래 +1 (최대 3갈래)
@@ -344,7 +364,7 @@ export const update = dt => {
   beamsFx = beamsFx.filter(b => t - b.t0 < 0.28);
 
   // 별 화살
-  starT -= dt;
+  if (P.moving) starT -= dt;
   if (starT <= 0 && mobs.length) {
     starT = 1.05;
     const near = [...mobs]
@@ -385,10 +405,7 @@ export const update = dt => {
       freeze = 0.06;
       S.pop();
       eraseNote();
-      for (const o of mobs) {
-        const d2 = Math.hypot(o.x - P.x, o.y - P.y) || 1;
-        if (d2 < 140) { o.kx += ((o.x - P.x) / d2) * 500; o.ky += ((o.y - P.y) / d2) * 500; }
-      }
+      shove(140, 500);
       if (P.hp <= 0) {
         state = 'over';
         best = Math.max(best, kills);
@@ -455,7 +472,8 @@ export const draw = () => {
   scene.sort((a, b) => a.y - b.y);
   for (const s of scene) s.f();
 
-  // 호른 헤일로 — 유니콘 주위를 도는 별들 (타원 궤도 = 유사 3D)
+  // 호른 헤일로 — 유니콘 주위를 도는 별들 (타원 궤도 = 유사 3D). 멈추면 빛이 꺼진다
+  ctx.globalAlpha = P.moving ? 1 : 0.35;
   for (let i = 0; i < stats._halo; i++) {
     const a = haloA + (i * Math.PI * 2) / stats._halo;
     const hx = P.x + Math.cos(a) * 76;
@@ -474,6 +492,7 @@ export const draw = () => {
     ctx.fill();
     ctx.restore();
   }
+  ctx.globalAlpha = 1;
 
   // 프리즘 광선 잔상
   for (const b of beamsFx) {
@@ -522,8 +541,8 @@ export const draw = () => {
   ctx.globalAlpha = 1;
   endWorld();
 
-  // 플로팅 가상 패드 — 터치 시작점에 링이 나타나고 노브가 드래그 방향을 보여준다
-  if (ptr.down && !uiPress && state === 'play') {
+  // 플로팅 가상 패드 (터치 전용) — 터치 시작점에 링이 나타나고 노브가 드래그 방향을 보여준다
+  if (ptr.down && !uiPress && state === 'play' && !ptr._m) {
     const jx = ptr.x - ptr.sx, jy = ptr.y - ptr.sy;
     const d = Math.hypot(jx, jy) || 1;
     const k = Math.min(d, 46) / d;
@@ -1099,12 +1118,12 @@ const drawHud = () => {
   if (toastT > 0) {
     ctx.globalAlpha = Math.min(1, toastT);
     ctx.textAlign = 'center';
-    ctx.font = `800 ${Math.max(15, H * 0.036)}px system-ui, sans-serif`;
+    ctx.font = `800 ${Math.max(15, Math.min(W, H) * 0.036)}px system-ui, sans-serif`;
     ctx.strokeStyle = 'rgba(15,25,18,.7)';
     ctx.lineWidth = 4;
-    ctx.strokeText(toastMsg, W / 2, H * 0.2);
+    ctx.strokeText(toastMsg, W / 2, H * 0.2, W * 0.92);
     ctx.fillStyle = '#ffe98c';
-    ctx.fillText(toastMsg, W / 2, H * 0.2);
+    ctx.fillText(toastMsg, W / 2, H * 0.2, W * 0.92);
     ctx.globalAlpha = 1;
   }
 };
@@ -1177,10 +1196,10 @@ const drawPick = () => {
     ctx.fillText(u.icon, 0, -r.h * 0.18);
     ctx.fillStyle = '#3c5044';
     ctx.font = `800 ${r.h * 0.085}px system-ui, sans-serif`;
-    ctx.fillText(u.name, 0, r.h * 0.12);
+    ctx.fillText(u.name, 0, r.h * 0.12, r.w * 0.9);
     ctx.fillStyle = '#6d8577';
     ctx.font = `500 ${r.h * 0.07}px system-ui, sans-serif`;
-    ctx.fillText(u.desc, 0, r.h * 0.26);
+    ctx.fillText(u.desc, 0, r.h * 0.26, r.w * 0.9);
     ctx.fillStyle = 'rgba(109,133,119,.6)';
     ctx.font = `700 ${r.h * 0.07}px system-ui, sans-serif`;
     ctx.fillText(String(i + 1), 0, r.h * 0.4);
@@ -1192,17 +1211,17 @@ const drawHint = () => {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#e6f0e2';
-  ctx.font = `600 ${Math.max(13, H * 0.03)}px system-ui, sans-serif`;
+  ctx.font = `600 ${Math.max(13, Math.min(W, H) * 0.03)}px system-ui, sans-serif`;
   ctx.globalAlpha = 0.9;
-  ctx.fillText('The storm drank the colors of the world.', W / 2, H * 0.68);
+  ctx.fillText('The storm drank the colors of the world.', W / 2, H * 0.68, W * 0.92);
   ctx.globalAlpha = 0.7 + 0.3 * Math.sin(t * 3);
   ctx.fillStyle = '#ffd9e8';
   // 세로 화면에서도 잘리지 않도록 폭 기준으로도 클램프
   ctx.font = `700 ${Math.max(12, Math.min(H * 0.032, W * 0.034))}px system-ui, sans-serif`;
-  ctx.fillText('Gallop, last unicorn — your afterglow burns them back', W / 2, H * 0.68 + H * 0.055);
+  ctx.fillText('Gallop, last unicorn — your afterglow burns them back', W / 2, H * 0.68 + H * 0.055, W * 0.92);
   ctx.globalAlpha = 0.8;
   ctx.fillStyle = '#bcd9c2';
-  ctx.font = `500 ${Math.max(12, H * 0.025)}px system-ui, sans-serif`;
+  ctx.font = `500 ${Math.max(12, Math.min(W, H) * 0.025)}px system-ui, sans-serif`;
   ctx.fillText('WASD / drag to move', W / 2, H * 0.68 + H * 0.105);
   ctx.globalAlpha = 1;
 };
@@ -1228,83 +1247,22 @@ const overBtnHit = (sx, sy) => {
 };
 
 /**
- * 점수 공유 — 모바일에선 점수 카드 이미지를 생성해 파일로 공유(SNS에 카드로 붙음),
- * 미지원 환경은 텍스트+링크 → 클립보드 순으로 폴백.
+ * 점수 공유 — 텍스트+링크를 OS 공유 시트로, 미지원 환경은 클립보드로 폴백.
+ * (제출판의 점수 카드 이미지 생성은 post-jam 피드백 반영분과 13KB를 맞바꾸느라 뺐다 —
+ *  태그 js13k-2026-submission 참고)
  */
 const shareScore = () => {
   const mm = String((elapsed / 60) | 0).padStart(2, '0');
   const ss = String((elapsed | 0) % 60).padStart(2, '0');
-  const pct = healedPct();
-  const text = `AFTERGLOW 🌈🦄 I outlasted the storm for ${mm}:${ss} — ${kills} shadows banished, meadow ${pct}% restored. Can you beat me?`;
+  const text = `AFTERGLOW 🌈🦄 I outlasted the storm for ${mm}:${ss} — ${kills} shadows banished, meadow ${healedPct()}% restored. Can you beat me?`;
   const url = location.href;
-  const fallback = () => {
-    try {
-      if (navigator.share) navigator.share({ text, url }).catch(() => { /* 취소 */ });
-      else if (navigator.clipboard) {
-        navigator.clipboard.writeText(`${text} ${url}`).catch(() => {});
-        shareMsg = 'Copied to clipboard!';
-      }
-    } catch { /* 미지원 */ }
-  };
   try {
-    // 파일 공유 지원 여부를 동기로 먼저 확인 (제스처 컨텍스트 보존)
-    const probe = new File([''], 'x.png', { type: 'image/png' });
-    if (!navigator.canShare || !navigator.canShare({ files: [probe] })) { fallback(); return; }
-    // ── 점수 카드 렌더 (720×380)
-    const c = document.createElement('canvas');
-    c.width = 720;
-    c.height = 380;
-    const x = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
-    const g = x.createLinearGradient(0, 0, 0, 380);
-    g.addColorStop(0, '#6c7cbd');
-    g.addColorStop(0.6, '#a98fc9');
-    g.addColorStop(1, '#e5b4bb');
-    x.fillStyle = g;
-    x.fillRect(0, 0, 720, 380);
-    for (let b = 0; b < 7; b++) { // 무지개 아치
-      x.strokeStyle = RAINBOW[b];
-      x.lineWidth = 11;
-      x.beginPath();
-      x.arc(360, 470, 330 - b * 11, Math.PI * 1.16, Math.PI * 1.84);
-      x.stroke();
+    if (navigator.share) navigator.share({ text, url }).catch(() => { /* 취소 */ });
+    else if (navigator.clipboard) {
+      navigator.clipboard.writeText(`${text} ${url}`).catch(() => {});
+      shareMsg = 'Copied to clipboard!';
     }
-    // 하늘 섬 실루엣
-    x.fillStyle = '#4a3a30';
-    x.beginPath();
-    x.roundRect(200, 312, 320, 58, 28);
-    x.fill();
-    x.fillStyle = '#47584c';
-    x.beginPath();
-    x.roundRect(200, 298, 320, 56, 28);
-    x.fill();
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    x.lineJoin = 'round';
-    x.font = '900 62px system-ui,sans-serif';
-    x.strokeStyle = 'rgba(30,25,60,.45)';
-    x.lineWidth = 8;
-    x.strokeText('AFTERGLOW', 360, 96);
-    x.fillStyle = '#fff';
-    x.fillText('AFTERGLOW', 360, 96);
-    x.font = '700 36px system-ui,sans-serif';
-    x.fillText(`${mm}:${ss}  ·  ${kills} shadows`, 360, 176);
-    x.fillStyle = '#ffe98c';
-    x.font = '700 30px system-ui,sans-serif';
-    x.fillText(`meadow ${pct}% restored`, 360, 224);
-    x.fillStyle = 'rgba(255,255,255,.9)';
-    x.font = '600 20px system-ui,sans-serif';
-    x.fillText('js13k 2026 — can you outlast the storm?', 360, 264);
-    c.toBlob(blob => {
-      try {
-        if (blob) {
-          const file = new File([blob], 'afterglow.png', { type: 'image/png' });
-          navigator.share({ files: [file], text, url }).catch(() => {});
-          return;
-        }
-      } catch { /* 미지원 */ }
-      fallback();
-    });
-  } catch { fallback(); }
+  } catch { /* 미지원 */ }
 };
 
 const drawOver = () => {
@@ -1313,15 +1271,15 @@ const drawOver = () => {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#ffd9e8';
-  ctx.font = `800 ${Math.max(24, H * 0.062)}px system-ui, sans-serif`;
-  ctx.fillText('The gloom won… this time', W / 2, H * 0.26);
+  ctx.font = `800 ${Math.max(22, Math.min(W, H) * 0.062)}px system-ui, sans-serif`;
+  ctx.fillText('The gloom won… this time', W / 2, H * 0.26, W * 0.92);
   ctx.fillStyle = '#fff';
-  ctx.font = `800 ${Math.max(20, H * 0.05)}px system-ui, sans-serif`;
+  ctx.font = `800 ${Math.max(18, Math.min(W, H) * 0.05)}px system-ui, sans-serif`;
   const mm = String((elapsed / 60) | 0).padStart(2, '0');
   const ss = String((elapsed | 0) % 60).padStart(2, '0');
-  ctx.fillText(`${mm}:${ss} · ${kills} shadows · meadow ${healedPct()}%`, W / 2, H * 0.38);
+  ctx.fillText(`${mm}:${ss} · ${kills} shadows · meadow ${healedPct()}%`, W / 2, H * 0.38, W * 0.92);
   ctx.fillStyle = '#bcd9c2';
-  ctx.font = `600 ${Math.max(13, H * 0.03)}px system-ui, sans-serif`;
+  ctx.font = `600 ${Math.max(13, Math.min(W, H) * 0.03)}px system-ui, sans-serif`;
   ctx.fillText(kills >= best && kills > 0 ? 'NEW BEST!' : `best ${best}`, W / 2, H * 0.46);
   // 버튼: SHARE / AGAIN
   const btns = overBtns();
@@ -1341,12 +1299,12 @@ const drawOver = () => {
   });
   if (shareMsg) {
     ctx.fillStyle = '#8fd4ff';
-    ctx.font = `600 ${Math.max(12, H * 0.026)}px system-ui, sans-serif`;
+    ctx.font = `600 ${Math.max(12, Math.min(W, H) * 0.026)}px system-ui, sans-serif`;
     ctx.fillText(shareMsg, W / 2, H * 0.66 + 70 * cam.s + 14);
   }
   ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 3);
   ctx.fillStyle = '#e6f0e2';
-  ctx.font = `600 ${Math.max(12, H * 0.026)}px system-ui, sans-serif`;
+  ctx.font = `600 ${Math.max(12, Math.min(W, H) * 0.026)}px system-ui, sans-serif`;
   ctx.fillText('R = quick restart', W / 2, H * 0.87);
   ctx.globalAlpha = 1;
 };
@@ -1356,8 +1314,13 @@ const drawOver = () => {
 if (typeof TEST_HOOKS !== 'undefined' && TEST_HOOKS) {
   /** @type {any} */ (globalThis).agforce = (/** @type {number} */ kind) => useItem(kind);
   /** @type {any} */ (globalThis).agup = (/** @type {number} */ i) => UPGRADES[i]?.apply();
+  // 화면 상태 강제 전환 (레이아웃 스크린샷용) — 'pick'이면 카드도 새로 뽑는다
+  /** @type {any} */ (globalThis).agstate = (/** @type {'play' | 'pick' | 'over'} */ s) => {
+    state = s;
+    offers = rollUpgrades();
+  };
   /** @type {any} */ (globalThis).agdbg = () => ({
-    state, elapsed: elapsed | 0, kills, hp: P.hp, level: xp.level,
+    state, elapsed: elapsed | 0, kills, hp: P.hp, level: xp.level, freeze, x: P.x | 0, y: P.y | 0,
     mobs: mobs.length, shards: shards.length, trail: trail.length,
     elites, items: items.length, itemsUsed, blooms: healed.size,
     // 섬 밖 유실 감시 (항상 0이어야 정상)

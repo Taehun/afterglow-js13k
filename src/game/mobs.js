@@ -113,9 +113,11 @@ export const updateMobs = (dt, t) => {
     const d = Math.hypot(P.x - m.x, P.y - m.y) || 1;
     let sp = m.sp;
     if (m.type === DART) {
-      // 다트: 2초에 한 번 0.4초간 3배 돌진
+      // 다트: 2초에 한 번 0.4초간 3배 돌진 — 직전 0.5초는 멈춰 서서 눈을 달군다
+      // (예고 없는 돌진이 "런을 끝내는 놈"이라는 평 → 읽고 피할 틈을 준다)
       m._l -= dt;
       if (m._l < 0.4) sp *= 3.1;
+      else if (m._l < 0.9) sp = 0;
       if (m._l <= 0) m._l = 1.7 + Math.random();
       // 지그재그
       m.x += (-(P.y - m.y) / d) * Math.sin(t * 5 + m._s * 9) * 60 * dt;
@@ -177,12 +179,13 @@ export const drawMob = (m, t) => {
  */
 const drawWispKind = (m, t, white, lx, ly) => {
   const s = m.r / 16;
+  const warn = m.type === DART && m._l < 0.9; // 다트 돌진 예고·돌진 중
   ctx.scale(s, s);
   ctx.rotate(lx * (m.type === DART ? 0.3 : 0.12));
-  // 엘리트 오라
-  if (m.type === ELITE && !white) {
+  // 엘리트 오라 / 다트 돌진 경고 링
+  if ((m.type === ELITE || warn) && !white) {
     ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = `rgba(255,215,110,${0.35 + 0.2 * Math.sin(t * 5)})`;
+    ctx.strokeStyle = warn ? `rgba(255,120,180,${0.6 + 0.4 * Math.sin(t * 40)})` : `rgba(255,215,110,${0.35 + 0.2 * Math.sin(t * 5)})`;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(0, -2, 19 + Math.sin(t * 3) * 2, 0, Math.PI * 2);
@@ -217,10 +220,10 @@ const drawWispKind = (m, t, white, lx, ly) => {
   if (!white) {
     // 빛나는 눈 — 유니콘을 노려본다
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = m.type === ELITE ? 'rgba(255,225,130,.95)' : m.type === DART ? 'rgba(255,140,190,.9)' : 'rgba(201,166,255,.9)';
+    ctx.fillStyle = warn ? '#fff' : m.type === ELITE ? 'rgba(255,225,130,.95)' : m.type === DART ? 'rgba(255,140,190,.9)' : 'rgba(201,166,255,.9)';
     for (const ex of [-5, 5]) {
       ctx.beginPath();
-      ctx.ellipse(ex + lx * 1.5, -5 + ly * 1.5, m.type === MINI ? 3.2 : 2.6, m.type === MINI ? 3.8 : 3.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(ex + lx * 1.5, -5 + ly * 1.5, m.type === MINI || warn ? 3.2 : 2.6, m.type === MINI || warn ? 3.8 : 3.2, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalCompositeOperation = 'source-over';

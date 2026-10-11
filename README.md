@@ -2,7 +2,9 @@
 
 [![CI](https://github.com/Taehun/afterglow-js13k/actions/workflows/ci.yml/badge.svg)](https://github.com/Taehun/afterglow-js13k/actions/workflows/ci.yml)
 
-**[▶ Play it now](https://taehun.github.io/afterglow-js13k/)** — the exact 13 kB submission build, auto-deployed from `main`.
+**[▶ Play it now](https://taehun.github.io/afterglow-js13k/)** — the latest post-jam build (still ≤ 13 kB), auto-deployed from `main`.
+The judged entry is preserved as tag [`js13k-2026-submission`](https://github.com/Taehun/afterglow-js13k/tree/js13k-2026-submission)
+and playable on [js13kgames.com](https://js13kgames.com/2026/games/afterglow).
 
 > The storm swallowed the world's colors.
 > Run, last unicorn — your afterglow brings them back.
@@ -17,12 +19,29 @@ standing still means zero firepower, and every field you cross blooms back to co
 
 ## How to play
 
-- **Move** — WASD / arrow keys, drag anywhere (touch), or gamepad stick / d-pad
-- Your **afterglow trail** damages shadows that touch it — keep galloping, it's your only weapon
+- **Move** — WASD / arrow keys, hold the mouse (the unicorn runs toward the cursor),
+  drag anywhere (touch — a floating pad appears), or gamepad stick / d-pad
+- Your **afterglow trail** damages shadows that touch it — keep galloping: star bolts, the horn halo
+  and the prism ray also only charge while you run
 - Collect **shards** to level up and pick 1 of 3 upgrades (click / keys 1–3 / gamepad)
 - Elites (gold crown) drop **luck items**: magnet, bomb, rainbow rush, star shower, heart
 - Heal the meadow — bloom milestones (25 / 50 / 75 / 100 %) drop bonus items
 - **M** or the speaker icon toggles mute, the vertical bar below it sets volume, **R** = quick restart
+
+## Post-jam update
+
+Changes made after the js13k 2026 jury and community feedback — thank you to everyone who played and commented:
+
+- **Mouse steering** — holding the mouse now runs toward the cursor instead of using the touch-style floating pad,
+  which felt inverted near the island edges where the camera stops following
+- **No more late-game stutter** — hit-stop now only triggers on big kills (brutes/elites); chain kills used to
+  stack freezes up to twice per second
+- **Portrait game-over screen** — text scales to the screen width instead of being cut off
+- **Readable darts** — the light-purple darts now stop and flare their eyes for half a second before lunging
+- **Level-up feedback** — the picked upgrade is announced and nearby shadows are shoved back so you can see it work;
+  *Heavy Stars* now boosts the orbiting halo stars too (it used to be ambiguous)
+- **No corner camping** — auto weapons only charge while moving, matching the core "standing still = zero firepower" rule
+- To stay within 13 kB, the share button now shares text only (the generated score-card image was dropped)
 
 ## Build
 
